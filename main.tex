@@ -1,0 +1,401 @@
+
+\documentclass[sigconf]{acmart}
+
+\usepackage{tikz}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{graphicx}
+\usetikzlibrary{positioning, arrows.meta}
+
+% Remove ACM publication information
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmConference{}{}{}
+\acmBooktitle{}
+\acmISBN{}
+\acmDOI{}
+
+% Title and author
+\title{EarthquakeWatch: A Big Data System for Earthquake Monitoring}
+
+\author{Dana Helal Manna'}
+
+\affiliation{
+  \department{Master of Artificial Intelligence}
+  \institution{Faculty of Graduate Studies, An-Najah National University}
+  \city{Nablus}
+  \country{Palestine}
+}
+
+\begin{document}
+
+\begin{abstract}
+EarthquakeWatch is a big data monitoring system designed to collect,
+process, analyze, and visualize earthquake events at both local and
+global levels. The system integrates a Python-based data producer,
+Apache Kafka, Apache Spark Structured Streaming, MongoDB, and a
+Streamlit dashboard. It supports real-time event processing,
+duplicate detection, geographic classification, regional statistics,
+and earthquake alerts. The demonstration allows visitors to explore
+earthquake activity, inspect processed events, and examine the
+system's performance through a Bloom Filter and HashSet comparison.
+The source code is available at:
+\url{https://github.com/danamannaa/EarthquakeWatch}.
+\end{abstract}
+
+\maketitle
+
+% 1. Introduction
+\section{Introduction}
+
+Earthquakes occur continuously across the world, generating large
+volumes of seismic data that require efficient collection, processing,
+and analysis. Monitoring this information is important for understanding
+seismic activity, identifying significant events, and providing timely
+information to users. Traditional processing approaches may face
+challenges when handling continuously arriving data and large
+historical datasets.
+
+EarthquakeWatch is a big data monitoring system designed to monitor
+and analyze earthquake activity at both local and global levels.
+It focuses on seismic activity in Palestine and the surrounding region,
+while also processing earthquakes from other parts of the world.
+The system classifies events into two categories: Local, representing
+earthquakes within the defined monitoring area, and Global, representing
+events outside that area.
+
+The system integrates a Python-based data producer, Apache Kafka,
+Apache Spark Structured Streaming, MongoDB, and a Streamlit dashboard.
+These technologies enable continuous event ingestion, real-time
+processing, duplicate detection, geographic classification,
+statistical analysis, and earthquake alerts.
+
+The main contributions of EarthquakeWatch are:
+\begin{itemize}
+    \item Developing a real-time pipeline for collecting and processing
+    earthquake events.
+    \item Classifying earthquakes into Local and Global categories.
+    \item Analyzing historical earthquake data using Spark Batch.
+    \item Providing an interactive dashboard for exploring earthquake
+    activity and regional statistics.
+    \item Comparing Bloom Filter and HashSet for duplicate detection
+    and memory efficiency.
+\end{itemize}
+
+% 2. System Overview
+\section{System Overview}
+
+EarthquakeWatch combines data ingestion, stream processing,
+historical analysis, storage, and visualization.
+Figure~\ref{fig:architecture} illustrates the system architecture.
+
+A Python producer retrieves new earthquake events from the USGS
+GeoJSON feed and publishes them to a Kafka topic named
+\texttt{earthquake-events}. The topic has three partitions.
+
+Spark Structured Streaming consumes and processes incoming events.
+It removes duplicates, classifies events geographically, and
+assigns severity levels. The processed results are stored in
+MongoDB collections for earthquake events, alerts, and
+regional statistics.
+
+Spark batch processing analyzes historical earthquake records,
+while the Streamlit dashboard retrieves stored information and
+presents interactive maps, charts, and filtering controls.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.35cm,
+  component/.style={
+    draw,
+    rounded corners=3pt,
+    align=center,
+    text width=5.5cm,
+    minimum height=0.85cm,
+    inner sep=4pt,
+    font=\small
+  },
+  arrow/.style={-{Stealth[length=2mm]}, thick}
+]
+
+\node[component] (usgs)
+{\textbf{USGS}\\
+\footnotesize Earthquake Data Source};
+
+\node[component, below=of usgs] (producer)
+{\textbf{Python Producer}\\
+\footnotesize Fetches and Publishes New Events};
+
+\node[component, below=of producer] (kafka)
+{\textbf{Apache Kafka}\\
+\footnotesize Event Streaming -- 3 Partitions};
+
+\node[component, below=of kafka] (spark)
+{\textbf{Spark Structured Streaming}\\
+\footnotesize Real-Time Processing and Classification};
+
+\node[component, below=of spark] (mongo)
+{\textbf{MongoDB}\\
+\footnotesize Stores Events, Alerts, and Statistics};
+
+\node[component, below=of mongo] (dashboard)
+{\textbf{Streamlit Dashboard}\\
+\footnotesize Interactive Maps, Charts, and Filters};
+
+\draw[arrow] (usgs) -- (producer);
+\draw[arrow] (producer) -- (kafka);
+\draw[arrow] (kafka) -- (spark);
+\draw[arrow] (spark) -- (mongo);
+\draw[arrow] (mongo) -- (dashboard);
+
+\node[component, below=0.65cm of dashboard] (historical)
+{\textbf{Historical USGS Dataset}\\
+\footnotesize One-Year Earthquake Records};
+
+\node[component, below=of historical] (batch)
+{\textbf{Spark Batch Processing}\\
+\footnotesize Historical Data Analysis};
+
+\draw[arrow] (historical) -- (batch);
+
+\end{tikzpicture}
+\caption{Architecture of EarthquakeWatch showing the real-time
+processing pipeline and historical batch analysis.}
+\label{fig:architecture}
+\end{figure}
+
+% 3. Key Techniques
+\section{Key Techniques}
+
+\subsection{Real-Time Stream Processing}
+
+EarthquakeWatch uses Apache Spark Structured Streaming to
+process earthquake events received from Kafka. The streaming
+pipeline parses incoming GeoJSON records and extracts relevant
+information, including event ID, magnitude, location, and time.
+
+A 10-minute watermark is applied to handle late-arriving events,
+while \texttt{dropDuplicates} removes duplicate records based
+on their event IDs. The system also groups events into
+5-minute time windows for analysis.
+
+Each event is classified geographically as Local or Global
+and assigned a severity level according to its magnitude.
+Processed results are written to MongoDB using
+\texttt{foreachBatch}, supporting the storage of earthquake
+events, alerts, and regional statistics.
+
+\subsection{Bloom Filter and HashSet Comparison}
+
+A Bloom Filter is a probabilistic data structure used to
+test whether an element may belong to a set. It uses a bit
+array and multiple hash functions to reduce memory consumption.
+It may produce false positives, but it does not produce
+false negatives for elements that have been inserted.
+
+In EarthquakeWatch, a standalone experiment compares a
+Bloom Filter with a Scala HashSet using 141,835 unique
+historical earthquake IDs. The target false positive
+probability is set to 1\%.
+
+The Bloom Filter parameters are calculated using:
+
+\begin{equation}
+\begin{aligned}
+m &= \frac{-n\ln(p)}{(\ln 2)^2} \\
+k &= \frac{m}{n}\ln 2
+\end{aligned}
+\end{equation}
+
+where \(n\) is the number of expected elements,
+\(p\) is the target false positive probability,
+\(m\) is the number of bits, and \(k\) is the number
+of hash functions.
+
+For the experiment, the resulting parameters are
+approximately 1,359,497 bits and 7 hash functions.
+The implementation uses MurmurHash3 to generate hash
+positions in the bit array.
+
+The experiment evaluates insertion time, memory usage,
+false positives, and false negatives. It uses 10,000
+unseen test IDs to measure the false positive rate.
+The results show the trade-off between the lower memory
+consumption of the Bloom Filter and the exact membership
+checking provided by HashSet.
+
+% 4. Performance Highlights
+\section{Performance Highlights}
+
+The historical analysis was performed on a dataset containing
+141,835 unique earthquake records. Table~\ref{tab:historical}
+summarizes the main findings, including the geographical
+distribution and magnitude statistics.
+
+\begin{table}[H]
+\centering
+\caption{Historical earthquake analysis results.}
+\label{tab:historical}
+\small
+\begin{tabular}{lr}
+\hline
+\textbf{Metric} & \textbf{Result} \\
+\hline
+Total earthquakes & 141,835 \\
+Local earthquakes & 38 \\
+Global earthquakes & 141,797 \\
+Average magnitude & 1.77 \\
+Maximum magnitude & 7.8 \\
+Minimum magnitude & -1.9 \\
+\hline
+\end{tabular}
+\end{table}
+
+A separate experiment compared Bloom Filter and HashSet
+using the same 141,835 unique earthquake IDs.
+Table~\ref{tab:bloom-results} presents the measured results.
+
+\begin{table}[H]
+\centering
+\caption{Bloom Filter and HashSet comparison.}
+\label{tab:bloom-results}
+\small
+\begin{tabular}{lrr}
+\hline
+\textbf{Metric} & \textbf{HashSet} & \textbf{Bloom} \\
+\hline
+Insertion time (ms) & 28.38 & 59.28 \\
+Memory (bytes) & 9,077,440 & 169,944 \\
+False negatives & 0 & 0 \\
+False positives & 0 & 96 \\
+\hline
+\end{tabular}
+\end{table}
+
+The Bloom Filter achieved 98.13\% memory savings compared
+with HashSet. Its measured false positive rate was 0.96\%,
+based on 10,000 unseen test IDs, which is close to
+the target probability of 1\%. Both approaches produced
+zero false negatives. However, HashSet was faster in insertion
+time, taking 28.38 ms compared with 59.28 ms for the
+Bloom Filter. These results demonstrate the trade-off
+between memory efficiency and insertion performance.
+
+% 5. Demonstration Scenarios
+\section{Demonstration Scenarios}
+
+The EarthquakeWatch dashboard provides an interactive interface
+for exploring earthquake activity at both local and global
+levels. Visitors can interact with the following scenarios:
+
+\begin{itemize}
+    \item \textbf{Monitoring Global Earthquake Activity:}
+    Visitors explore the global earthquake map and overview
+    indicators, including total events, average magnitude,
+    maximum magnitude, and strong earthquake alerts.
+
+    \item \textbf{Monitoring Palestine and the Levant:}
+    Visitors explore a dedicated section for earthquake
+    activity around Palestine, the Dead Sea, and the Levant.
+    The section displays matching local events based on the
+    selected magnitude threshold. If no events match the
+    selected criteria, the dashboard displays an informative
+    message.
+
+    \item \textbf{Filtering and Exploring Events:}
+    Visitors select a geographic region and adjust the minimum
+    magnitude using the interactive filter. They can explore
+    the magnitude distribution, regional activity, and recent
+    earthquake records.
+
+    \item \textbf{Inspecting Earthquake Alerts:}
+    Visitors examine strong earthquake alerts for events
+    with magnitudes of 5.0 or higher, including their
+    locations, magnitudes, and severity levels.
+\end{itemize}
+
+These scenarios demonstrate how EarthquakeWatch presents
+local and global seismic activity and allows users to
+explore earthquake information through interactive controls.
+
+% Dashboard screenshots - stacked vertically
+\begin{center}
+
+\includegraphics[width=0.85\columnwidth]{dashboard_overview.png}
+\captionof{figure}{Main EarthquakeWatch dashboard showing global
+earthquake activity, overview statistics, and the interactive map.}
+\label{fig:dashboard-overview}
+
+\vspace{0.4cm}
+
+\includegraphics[width=0.85\columnwidth]{earthquake_statistics.png}
+\captionof{figure}{Earthquake magnitude distribution, regional
+activity, and recent earthquake events.}
+\label{fig:statistics}
+
+\vspace{0.4cm}
+
+\includegraphics[width=0.85\columnwidth]{earthquake_alerts.png}
+\captionof{figure}{Strong earthquake alerts for events with
+magnitudes of 5.0 or higher.}
+\label{fig:alerts}
+
+\end{center}
+
+% 6. Related Work
+\section{Related Work}
+
+Recent research has highlighted the importance of large-scale
+data processing in seismology. Arrowsmith et al. reviewed
+the development of Big Data Seismology and discussed how
+large seismic datasets, advanced computing, and modern
+algorithms create new opportunities for earthquake research
+\cite{Arrowsmith2022}. Chai et al. proposed a distributed
+processing model based on Kafka and Spark Streaming for
+large-scale seismic waveform data, demonstrating the
+benefits of distributed processing for seismic data storage
+and analysis \cite{Chai2020}.
+
+Several studies have also focused on real-time earthquake
+monitoring. Zhu et al. introduced QuakeFlow, a scalable
+earthquake monitoring workflow that combines cloud
+computing, machine learning, Kafka, and Spark Streaming
+to process seismic data in real time and analyze archived
+datasets \cite{Zhu2023}. Similarly, Zhang et al. developed
+a deep-learning-based system for real-time earthquake
+detection, location, and magnitude estimation using
+continuous seismic waveform data \cite{Zhang2021}.
+
+Other research has improved the automatic analysis of
+seismic signals. Zhu and Beroza introduced PhaseNet,
+a deep neural network for identifying seismic phase
+arrival times \cite{Zhu2019}. Mousavi et al. proposed
+EQTransformer, an attentive deep-learning model for
+simultaneous earthquake detection and seismic phase
+picking \cite{Mousavi2020}. Münchmeyer et al. presented
+TEAM, a transformer-based approach for real-time
+earthquake early warning using seismic waveform data
+\cite{Munchmeyer2021}.
+
+These studies demonstrate the growing role of scalable
+computing and automated analysis in earthquake monitoring.
+Unlike systems focused on waveform detection and
+deep-learning-based prediction, EarthquakeWatch focuses
+on processing earthquake event records from the USGS
+feed, classifying events into Local and Global categories,
+storing processed information, and presenting interactive
+statistics and alerts. The system also includes a separate
+Bloom Filter and HashSet experiment to evaluate memory
+efficiency for earthquake ID membership testing
+\cite{Bloom1970}.
+
+The earthquake events used by EarthquakeWatch are
+retrieved from the USGS GeoJSON summary feeds
+\cite{USGSGeoJSON}.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
